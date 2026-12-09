@@ -32,9 +32,10 @@ if ! SHA=$(curl -fsSL "$SHA_URL" | awk 'NR == 1 { print $1 }') || [[ ! "$SHA" =~
     exit 1
 fi
 
-sed -i \
-    -e "s/^ENV PHPBB_VERSION .*$/ENV PHPBB_VERSION $LATEST_VERSION/" \
-    -e "s/^ENV PHPBB_SHA256 .*$/ENV PHPBB_SHA256 $SHA/" \
+# Preserve the existing separator: 3.1 and 3.2 still use the legacy ENV format.
+sed -Ei \
+    -e "s/^(ENV[[:blank:]]+PHPBB_VERSION(=|[[:blank:]]+)).*$/\1${LATEST_VERSION}/" \
+    -e "s/^(ENV[[:blank:]]+PHPBB_SHA256(=|[[:blank:]]+)).*$/\1${SHA}/" \
     "$DOCKERFILE"
 
 echo "Updated $SERIES/Dockerfile to phpBB $LATEST_VERSION"

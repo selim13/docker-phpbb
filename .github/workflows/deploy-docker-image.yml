@@ -54,7 +54,7 @@ jobs:
           fi
 
           series="${RELEASE_TAG%.*}"
-          version="$(awk '$1 == "ENV" && $2 == "PHPBB_VERSION" { print $3 }' "$series/Dockerfile")"
+          version="$(awk -F '[[:space:]=]+' '$1 == "ENV" && $2 == "PHPBB_VERSION" { print $3 }' "$series/Dockerfile")"
           if [[ "$version" != "$RELEASE_TAG" ]]; then
             echo "$series/Dockerfile pins '$version', not '$RELEASE_TAG'." >&2
             exit 1

@@ -4,7 +4,7 @@ Lightweight, Alpine based [phpBB](https://www.phpbb.com/) docker image.
 
 # Image tags and Dockerfiles
 
-- `3.3`, `latest`: [`3.3/Dockerfile`](3.3/Dockerfile), bundled with PHP 8.1
+- `3.3`, `latest`: [`3.3/Dockerfile`](3.3/Dockerfile), bundled with PHP 8.4
 - `3.2`: [`3.2/Dockerfile`](3.2/Dockerfile), a legacy build with PHP 7.2
 - `3.1`: [`3.1/Dockerfile`](3.1/Dockerfile), a legacy build with PHP 5
 
@@ -175,7 +175,7 @@ By default there are four volumes created for each container:
 
 The images use Apache and PHP packages from Alpine. You can add Apache
 configuration files to `/etc/apache2/conf.d` and PHP configuration files to
-`/etc/php81/conf.d` on 3.3, `/etc/php7/conf.d` on 3.2, or `/etc/php5/conf.d` on 3.1.
+`/etc/php84/conf.d` on 3.3, `/etc/php7/conf.d` on 3.2, or `/etc/php5/conf.d` on 3.1.
 
 ## Pass user's IP from proxy
 

@@ -1,7 +1,5 @@
 FROM alpine:3.9
 
-LABEL maintainer="selim013@gmail.com"
-
 RUN apk add --no-cache curl \
     imagemagick \
     apache2 \
@@ -28,6 +26,14 @@ RUN apk add --no-cache curl \
 ### phpBB
 ENV PHPBB_VERSION 3.2.11
 ENV PHPBB_SHA256 'e863c354554c975e38d5ffca2ebbacea3e9c317fda4c925d6da242156286ce43'
+
+LABEL maintainer="Dmitry Seleznyov <selim013@gmail.com>" \
+    org.opencontainers.image.title="phpBB" \
+    org.opencontainers.image.description="Alpine Linux based phpBB Docker image" \
+    org.opencontainers.image.source="https://github.com/selim13/docker-phpbb" \
+    org.opencontainers.image.url="https://hub.docker.com/r/selim13/phpbb" \
+    org.opencontainers.image.authors="Dmitry Seleznyov <selim013@gmail.com>" \
+    org.opencontainers.image.version="${PHPBB_VERSION}"
 
 WORKDIR /tmp
 
@@ -57,18 +63,12 @@ COPY start.sh /usr/local/bin/
 RUN chown -R apache:apache /phpbb
 WORKDIR /phpbb/www
 
-#VOLUME /phpbb/sqlite
-#VOLUME /phpbb/www/files
-#VOLUME /phpbb/www/store
-#VOLUME /phpbb/www/images/avatars/upload
-
 ENV PHPBB_INSTALL= \
     PHPBB_DB_DRIVER=sqlite3 \
     PHPBB_DB_HOST=/phpbb/sqlite/sqlite.db \
     PHPBB_DB_PORT= \
     PHPBB_DB_NAME= \
     PHPBB_DB_USER= \
-    PHPBB_DB_PASSWD= \
     PHPBB_DB_TABLE_PREFIX=phpbb_ \
     PHPBB_DB_AUTOMIGRATE= \
     PHPBB_DISPLAY_LOAD_TIME= \
