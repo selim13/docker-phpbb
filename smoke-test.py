@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
 """Check that a phpBB Docker image serves the installer and its stylesheets.
 
-Example: ./smoke-test.py ./3.3
+Examples:
+  ./smoke-test.py ./3.3
+  ./smoke-test.py --image phpbb-ci:smoke --platform linux/arm64
 
-Requires Python 3 and a local Docker daemon. The test builds a temporary image,
-starts phpBB in install mode, and checks the welcome page and linked CSS without
-running the installer. It removes the test container and image tag on exit.
+Requires Python 3 and a local Docker daemon. The test builds an image or uses
+an existing local image, then checks the installer welcome page and linked CSS
+without running the installer. It removes the test container and any image it
+built on exit.
 """
 
 import argparse
@@ -157,13 +160,19 @@ def check_stylesheets(opener, installer_url, page):
         raise ValueError("one or more installer stylesheets failed to load")
 
 
-def smoke_test(context):
+def smoke_test(context, image=None, platform=None):
     suffix = uuid4().hex[:12]
     container = f"phpbb-smoke-{suffix}"
-    image = f"phpbb-smoke:{suffix}"
+    build_image = image is None
+    if build_image:
+        image = f"phpbb-smoke:{suffix}"
+    platform_args = ("--platform", platform) if platform else ()
     run_attempted = False
     try:
-        docker("build", "--tag", image, *proxy_build_args(), str(context))
+        if build_image:
+            docker(
+                "build", "--tag", image, *platform_args, *proxy_build_args(), str(context)
+            )
         run_attempted = True
         # An omitted host port lets Docker pick a free one on loopback.
         docker(
@@ -175,6 +184,10 @@ def smoke_test(context):
             "PHPBB_INSTALL=true",
             "--publish",
             "127.0.0.1::80",
+            "--pull",
+            "never",
+            *platform_args,
+            "--",
             image,
             stdout=subprocess.DEVNULL,
         )
@@ -197,8 +210,12 @@ def smoke_test(context):
                 )
         return 1
     finally:
-        # A failed build or run may leave nothing to remove.
-        for args in (("rm", "-fv", container), ("image", "rm", image)):
+        cleanup = []
+        if run_attempted:
+            cleanup.append(("rm", "-fv", container))
+        if build_image:
+            cleanup.append(("image", "rm", image))
+        for args in cleanup:
             with suppress(OSError):
                 docker(
                     *args,
@@ -212,16 +229,21 @@ def main():
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    parser.add_argument(
-        "build_dir", type=Path, help="directory with a Dockerfile (e.g. ./3.3)"
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument(
+        "build_dir", nargs="?", type=Path, help="directory with a Dockerfile (e.g. ./3.3)"
     )
+    source.add_argument("--image", help="existing local Docker image to test")
+    parser.add_argument("--platform", help="Docker platform (e.g. linux/arm64)")
     args = parser.parse_args()
-    context = args.build_dir.resolve()
-    if not (context / "Dockerfile").is_file():
-        parser.error(f"no Dockerfile in {args.build_dir}")
+    context = None
+    if args.build_dir is not None:
+        context = args.build_dir.resolve()
+        if not (context / "Dockerfile").is_file():
+            parser.error(f"no Dockerfile in {args.build_dir}")
     if not shutil.which("docker"):
         parser.error("docker is required")
-    return smoke_test(context)
+    return smoke_test(context, args.image, args.platform)
 
 
 def terminate(signum, _frame):

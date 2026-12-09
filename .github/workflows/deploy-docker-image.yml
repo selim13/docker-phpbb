@@ -10,6 +10,10 @@ on:
 permissions:
   contents: read
 
+env:
+  PLATFORMS: linux/amd64,linux/arm64
+  SMOKE_IMAGE: phpbb-ci:smoke
+
 jobs:
   build:
     if: github.ref_type != 'tag'
@@ -20,16 +24,29 @@ jobs:
       matrix:
         series: ['3.3', '3.2', '3.1']
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: docker/setup-qemu-action@v2
-      - uses: docker/setup-buildx-action@v2
-      - uses: docker/build-push-action@v3
+      - uses: docker/setup-docker-action@v5
+        with:
+          daemon-config: '{"features":{"containerd-snapshotter":true}}'
+      - uses: docker/setup-qemu-action@v4
+        with:
+          platforms: arm64
+      - name: Build and load
+        uses: docker/build-push-action@v7
         with:
           context: ./${{ matrix.series }}
-          platforms: linux/amd64,linux/arm64
-          push: false
+          platforms: ${{ env.PLATFORMS }}
+          load: true
+          tags: ${{ env.SMOKE_IMAGE }}
+      - name: Smoke-test each platform
+        run: |
+          IFS=, read -ra platforms <<< "$PLATFORMS"
+          for platform in "${platforms[@]}"; do
+            echo "Testing $platform"
+            ./smoke-test.py --image "$SMOKE_IMAGE" --platform "$platform"
+          done
 
   publish:
     if: github.ref_type == 'tag'
@@ -39,7 +56,7 @@ jobs:
       contents: read
 
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
 
@@ -47,6 +64,7 @@ jobs:
         id: release
         env:
           RELEASE_TAG: ${{ github.ref_name }}
+          DOCKERHUB_REPOSITORY: ${{ secrets.DOCKERHUB_REPOSITORY }}
         run: |
           if [[ ! "$RELEASE_TAG" =~ ^3\.[123]\.(0|[1-9][0-9]*)$ ]]; then
             echo "Expected a phpBB 3.1.x, 3.2.x, or 3.3.x release tag, got '$RELEASE_TAG'." >&2
@@ -59,27 +77,15 @@ jobs:
             echo "$series/Dockerfile pins '$version', not '$RELEASE_TAG'." >&2
             exit 1
           fi
+          if [[ -z "$DOCKERHUB_REPOSITORY" ]]; then
+            echo 'The DOCKERHUB_REPOSITORY secret is required to publish.' >&2
+            exit 1
+          fi
           echo "series=$series" >> "$GITHUB_OUTPUT"
-
-      - uses: docker/setup-qemu-action@v2
-      - uses: docker/setup-buildx-action@v2
-
-      - name: Login to Docker Hub
-        uses: docker/login-action@v2
-        with:
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
-
-      - name: Login to Container registry
-        uses: docker/login-action@v2
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Docker meta
         id: meta
-        uses: docker/metadata-action@v4
+        uses: docker/metadata-action@v6
         with:
           flavor: latest=false
           tags: |
@@ -90,11 +96,46 @@ jobs:
             ${{ secrets.DOCKERHUB_REPOSITORY }}
             ghcr.io/${{ github.repository }}
 
-      - name: Build and push
-        uses: docker/build-push-action@v3
+      - uses: docker/setup-docker-action@v5
+        with:
+          daemon-config: '{"features":{"containerd-snapshotter":true}}'
+      - uses: docker/setup-qemu-action@v4
+        with:
+          platforms: arm64
+      - name: Build and load
+        uses: docker/build-push-action@v7
         with:
           context: ./${{ steps.release.outputs.series }}
-          platforms: linux/amd64,linux/arm64
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
+          platforms: ${{ env.PLATFORMS }}
+          load: true
+          tags: ${{ env.SMOKE_IMAGE }}
           labels: ${{ steps.meta.outputs.labels }}
+      - name: Smoke-test each platform
+        run: |
+          IFS=, read -ra platforms <<< "$PLATFORMS"
+          for platform in "${platforms[@]}"; do
+            echo "Testing $platform"
+            ./smoke-test.py --image "$SMOKE_IMAGE" --platform "$platform"
+          done
+
+      - name: Login to Docker Hub
+        uses: docker/login-action@v4
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Login to GitHub Container Registry
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publish the tested multi-platform image
+        env:
+          RELEASE_TAGS: ${{ steps.meta.outputs.tags }}
+        run: |
+          while IFS= read -r tag; do
+            docker image tag "$SMOKE_IMAGE" "$tag"
+            docker image push "$tag"
+          done <<< "$RELEASE_TAGS"
