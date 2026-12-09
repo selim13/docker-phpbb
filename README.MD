@@ -5,8 +5,11 @@ Lightweight, Alpine based [phpBB](https://www.phpbb.com/) docker image.
 # Image tags and Dockerfiles
 
 - `3.3`, `latest`: [`3.3/Dockerfile`](3.3/Dockerfile), bundled with PHP 8.4
-- `3.2`: [`3.2/Dockerfile`](3.2/Dockerfile), a legacy build with PHP 7.2
-- `3.1`: [`3.1/Dockerfile`](3.1/Dockerfile), a legacy build with PHP 5
+- `3.2`: [`3.2/Dockerfile`](3.2/Dockerfile), a legacy build with PHP 7.2 on Alpine 3.9
+- `3.1`: [`3.1/Dockerfile`](3.1/Dockerfile), a legacy build with PHP 5.6 on Alpine 3.8
+
+The 3.1 and 3.2 images use end-of-life phpBB, PHP, and Alpine releases. Use them
+for migration or testing, not for public-facing forums.
 
 # How to use this image
 

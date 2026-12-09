@@ -7,7 +7,7 @@ set -e
 
 db_wait() {
         if [[ "${PHPBB_DB_WAIT}" = "true" &&  "${PHPBB_DB_DRIVER}" != "sqlite3" && "${PHPBB_DB_DRIVER}" != "sqlite" ]]; then
-            until nc -z ${PHPBB_DB_HOST} ${PHPBB_DB_PORT}; do
+            until nc -z "${PHPBB_DB_HOST}" "${PHPBB_DB_PORT}"; do
                 echo "$(date) - waiting for database on ${PHPBB_DB_HOST}:${PHPBB_DB_PORT} to start before applying migrations"
                 sleep 3
             done
