@@ -1,31 +1,40 @@
 #!/bin/bash
 
-set -e
+set -euo pipefail
 
-VERSION="$1"
+SERIES="${1:-}"
 
-if [ ! -n "$VERSION" ]; then
-    echo "Usage: $0 phpbb_minor_version"
-    echo
-    echo "Example: $0 3.3"
+if [[ ! "$SERIES" =~ ^[0-9]+\.[0-9]+$ ]]; then
+    echo "Usage: $0 phpbb_minor_version (e.g. 3.3)" >&2
     exit 1
 fi
 
-VERSIONS_URL="http://version.phpbb.com/phpbb/versions.json"
-LATEST_VERSION=$(curl --silent --location $VERSIONS_URL | jq --raw-output ".stable[\"$VERSION\"].current")
-if [ "$LATEST_VERSION" == "null" ]; then
-    echo "PHPBB version not found"
+ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+DOCKERFILE="$ROOT_DIR/$SERIES/Dockerfile"
+if [[ ! -f "$DOCKERFILE" ]]; then
+    echo "No Dockerfile for phpBB $SERIES" >&2
     exit 1
 fi
 
-SHA_URL="https://download.phpbb.com/pub/release/3.3/$LATEST_VERSION/phpBB-$LATEST_VERSION.tar.bz2.sha256"
-SHA=$(curl --silent --location $SHA_URL | cut -d ' ' -f 1)
-if [ "${#SHA}" != "64" ]; then
-    echo "Failed to fetch SHA256 of an archive"
+VERSIONS_URL="https://version.phpbb.com/phpbb/versions.json"
+if ! LATEST_VERSION=$(curl -fsSL "$VERSIONS_URL" | jq -er --arg series "$SERIES" '.stable[$series].current | strings'); then
+    echo "Could not find phpBB $SERIES in the upstream stable version feed" >&2
+    exit 1
+fi
+if [[ ! "$LATEST_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ || "$LATEST_VERSION" != "$SERIES".* ]]; then
+    echo "Unexpected phpBB version for $SERIES: $LATEST_VERSION" >&2
     exit 1
 fi
 
-sed -i "s/^ENV PHPBB_VERSION .*$/ENV PHPBB_VERSION $LATEST_VERSION/" Dockerfile
-sed -i "s/^ENV PHPBB_SHA256 .*$/ENV PHPBB_SHA256 $SHA/" Dockerfile
+SHA_URL="https://download.phpbb.com/pub/release/$SERIES/$LATEST_VERSION/phpBB-$LATEST_VERSION.tar.bz2.sha256"
+if ! SHA=$(curl -fsSL "$SHA_URL" | awk 'NR == 1 { print $1 }') || [[ ! "$SHA" =~ ^[0-9a-fA-F]{64}$ ]]; then
+    echo "Failed to fetch a valid SHA256 for phpBB $LATEST_VERSION" >&2
+    exit 1
+fi
 
-echo "OK"
+sed -i \
+    -e "s/^ENV PHPBB_VERSION .*$/ENV PHPBB_VERSION $LATEST_VERSION/" \
+    -e "s/^ENV PHPBB_SHA256 .*$/ENV PHPBB_SHA256 $SHA/" \
+    "$DOCKERFILE"
+
+echo "Updated $SERIES/Dockerfile to phpBB $LATEST_VERSION"

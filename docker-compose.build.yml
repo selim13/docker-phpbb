@@ -6,7 +6,7 @@ volumes:
 
 services:
   phpbb:
-    build: .
+    build: ./3.3
     ports:
       - '127.0.0.1:8000:80'
     volumes:

@@ -2,10 +2,11 @@
 
 Lightweight, Alpine based [phpBB](https://www.phpbb.com/) docker image.
 
-# Supported tags and respective `Dockerfile` links
+# Image tags and Dockerfiles
 
-- [`3.3`, `3.3.4`, `latest`](https://github.com/selim13/docker-phpbb/blob/master/Dockerfile) bundled with PHP 8
-- [`3.2`, `3.2.11`](https://github.com/selim13/docker-phpbb/blob/3.2-alpine-apache/Dockerfile) bundled with PHP 7.2
+- `3.3`, `latest`: [`3.3/Dockerfile`](3.3/Dockerfile), bundled with PHP 8.1
+- `3.2`: [`3.2/Dockerfile`](3.2/Dockerfile), a legacy build with PHP 7.2
+- `3.1`: [`3.1/Dockerfile`](3.1/Dockerfile), a legacy build with PHP 5
 
 # How to use this image
 
@@ -172,9 +173,9 @@ By default there are four volumes created for each container:
 
 # Additional configuration
 
-This image is based on a stock official Alpine image with apache2 and php5
-packages from the Alpine Linux repository, so you can drop their custom 
-configuration files to `/etc/apache2/conf.d` and `/etc/php5/conf.d`.
+The images use Apache and PHP packages from Alpine. You can add Apache
+configuration files to `/etc/apache2/conf.d` and PHP configuration files to
+`/etc/php81/conf.d` on 3.3, `/etc/php7/conf.d` on 3.2, or `/etc/php5/conf.d` on 3.1.
 
 ## Pass user's IP from proxy
 
