@@ -11,9 +11,10 @@ Lightweight, Alpine based [phpBB](https://www.phpbb.com/) docker image.
 The 3.1 and 3.2 images use end-of-life phpBB, PHP, and Alpine releases. Use them
 for migration or testing, not for public-facing forums.
 
-GitHub Actions builds and smoke-tests the installer on `linux/amd64` and
-`linux/arm64`. Only matching release tags publish to Docker Hub and GHCR, and
-only after both tests pass. The `latest` image tag is reserved for 3.3 releases.
+GitHub Actions builds and smoke-tests each series on `linux/amd64` and
+`linux/arm64`. A push to `master` publishes each image to Docker Hub and GHCR
+once both of its tests pass. Pull requests do not publish, and Git tags do not
+trigger builds. Only the 3.3 image updates `latest`.
 
 # How to use this image
 

@@ -5,7 +5,11 @@ on:
     branches: [master]
   push:
     branches: [master]
-    tags: ['3.1.*', '3.2.*', '3.3.*']
+
+# Keep master deployments from overlapping.
+concurrency:
+  group: docker-images-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -16,7 +20,7 @@ env:
 
 jobs:
   build:
-    if: github.ref_type != 'tag'
+    if: github.event_name == 'pull_request'
     name: Build phpBB ${{ matrix.series }}
     runs-on: ubuntu-latest
     strategy:
@@ -49,53 +53,20 @@ jobs:
           done
 
   publish:
-    if: github.ref_type == 'tag'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    name: Publish phpBB ${{ matrix.series }}
     runs-on: ubuntu-latest
     permissions:
       packages: write
       contents: read
-
+    strategy:
+      fail-fast: false
+      matrix:
+        series: ['3.3', '3.2', '3.1']
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-
-      - name: Select and verify release
-        id: release
-        env:
-          RELEASE_TAG: ${{ github.ref_name }}
-          DOCKERHUB_REPOSITORY: ${{ secrets.DOCKERHUB_REPOSITORY }}
-        run: |
-          if [[ ! "$RELEASE_TAG" =~ ^3\.[123]\.(0|[1-9][0-9]*)$ ]]; then
-            echo "Expected a phpBB 3.1.x, 3.2.x, or 3.3.x release tag, got '$RELEASE_TAG'." >&2
-            exit 1
-          fi
-
-          series="${RELEASE_TAG%.*}"
-          version="$(awk -F '[[:space:]=]+' '$1 == "ENV" && $2 == "PHPBB_VERSION" { print $3 }' "$series/Dockerfile")"
-          if [[ "$version" != "$RELEASE_TAG" ]]; then
-            echo "$series/Dockerfile pins '$version', not '$RELEASE_TAG'." >&2
-            exit 1
-          fi
-          if [[ -z "$DOCKERHUB_REPOSITORY" ]]; then
-            echo 'The DOCKERHUB_REPOSITORY secret is required to publish.' >&2
-            exit 1
-          fi
-          echo "series=$series" >> "$GITHUB_OUTPUT"
-
-      - name: Docker meta
-        id: meta
-        uses: docker/metadata-action@v6
-        with:
-          flavor: latest=false
-          tags: |
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-            type=raw,value=latest,enable=${{ steps.release.outputs.series == '3.3' }}
-          images: |
-            ${{ secrets.DOCKERHUB_REPOSITORY }}
-            ghcr.io/${{ github.repository }}
-
       - uses: docker/setup-docker-action@v5
         with:
           daemon-config: '{"features":{"containerd-snapshotter":true}}'
@@ -105,11 +76,11 @@ jobs:
       - name: Build and load
         uses: docker/build-push-action@v7
         with:
-          context: ./${{ steps.release.outputs.series }}
+          context: ./${{ matrix.series }}
           platforms: ${{ env.PLATFORMS }}
           load: true
           tags: ${{ env.SMOKE_IMAGE }}
-          labels: ${{ steps.meta.outputs.labels }}
+          labels: org.opencontainers.image.revision=${{ github.sha }}
       - name: Smoke-test each platform
         run: |
           IFS=, read -ra platforms <<< "$PLATFORMS"
@@ -133,9 +104,24 @@ jobs:
 
       - name: Publish the tested multi-platform image
         env:
-          RELEASE_TAGS: ${{ steps.meta.outputs.tags }}
+          SERIES: ${{ matrix.series }}
+          DOCKERHUB_REPOSITORY: ${{ secrets.DOCKERHUB_REPOSITORY }}
+          GHCR_REPOSITORY: ghcr.io/${{ github.repository }}
         run: |
-          while IFS= read -r tag; do
-            docker image tag "$SMOKE_IMAGE" "$tag"
-            docker image push "$tag"
-          done <<< "$RELEASE_TAGS"
+          if [[ -z "$DOCKERHUB_REPOSITORY" ]]; then
+            echo 'The DOCKERHUB_REPOSITORY secret is required to publish.' >&2
+            exit 1
+          fi
+
+          tags=("$SERIES")
+          if [[ "$SERIES" == '3.3' ]]; then
+            tags+=(latest)
+          fi
+
+          for repository in "$DOCKERHUB_REPOSITORY" "${GHCR_REPOSITORY,,}"; do
+            for tag in "${tags[@]}"; do
+              image="$repository:$tag"
+              docker image tag "$SMOKE_IMAGE" "$image"
+              docker image push "$image"
+            done
+          done
